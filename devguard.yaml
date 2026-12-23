@@ -1,0 +1,11 @@
+company: {name: DevGuard}
+project: {name: devguard, team: maintainers}
+rules:
+  packages:
+    - {external: requests, internal: httpx, languages: [python], use_cases: [http]}
+  security: {no_hardcoded_secrets: error, no_pii_in_logs: error}
+  logging: {forbidden: ['print(']}
+  tech_debt: {require_ticket_in_todos: true}
+knowledge_base:
+  sources: [{type: local, path: examples/acme-corp/payments-service/docs}]
+exclude: [tests, examples]

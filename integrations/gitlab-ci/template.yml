@@ -1,0 +1,8 @@
+devguard:
+  image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+  script:
+    - uvx --from https://github.com/nithin999989/devguard/archive/refs/tags/v0.1.0.zip devguard check . --format junit > devguard.xml
+  artifacts:
+    when: always
+    reports:
+      junit: devguard.xml

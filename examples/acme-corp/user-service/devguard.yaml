@@ -1,0 +1,7 @@
+company: {name: Acme Corp}
+project: {name: user-service, team: platform-team}
+rules:
+  packages:
+    - {external: requests, internal: acme_http, languages: [python], use_cases: [http]}
+    - {external: redis, internal: acme_redis, languages: [python], use_cases: [caching]}
+  security: {no_hardcoded_secrets: error, no_pii_in_logs: error}

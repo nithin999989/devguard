@@ -1,0 +1,7 @@
+company: {name: Example}
+project: {name: my-service, team: engineering}
+rules:
+  packages:
+    - {external: redis.clients, internal: company.redis, languages: [java]}
+  security: {no_hardcoded_secrets: error}
+  logging: {forbidden: [System.out.println]}

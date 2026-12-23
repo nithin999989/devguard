@@ -1,0 +1,44 @@
+{
+  "name": "devguard",
+  "displayName": "DevGuard",
+  "publisher": "nithin999989",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/nithin999989/devguard",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "DevGuard",
+      "properties": {
+        "devguard.executable": {
+          "type": "string",
+          "default": "devguard",
+          "scope": "machine",
+          "description": "Path to the DevGuard executable."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc --strict --target ES2022 --module commonjs --outDir dist src/extension.ts",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/vscode": "1.90.0",
+    "typescript": "^5",
+    "@vscode/vsce": "latest"
+  }
+}

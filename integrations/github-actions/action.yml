@@ -1,0 +1,44 @@
+name: DevGuard compliance
+description: Scan the checkout and report policy violations
+inputs:
+  path:
+    default: "."
+    description: Path to check
+  config:
+    default: "./devguard.yaml"
+    description: Policy to enforce
+  fail-on:
+    default: error
+    description: error, warn or never
+  comment:
+    default: "true"
+    description: Comment on same-repository pull requests
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+    - name: Check policy
+      shell: bash
+      env:
+        TARGET: ${{ inputs.path }}
+        CONFIG: ${{ inputs.config }}
+        THRESHOLD: ${{ inputs.fail-on }}
+      run: |
+        set +e
+        uv run --project "$GITHUB_ACTION_PATH/../.." --locked --no-dev --python 3.12 devguard check "$TARGET" --config "$CONFIG" --fail-on "$THRESHOLD" --format json > "$RUNNER_TEMP/devguard.json"
+        status=$?
+        cat "$RUNNER_TEMP/devguard.json"
+        exit "$status"
+    - name: Report on pull request
+      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      uses: actions/github-script@v7
+      with:
+        retries: 2
+        script: |
+          const fs = require('fs')
+          const data = fs.readFileSync(process.env.RUNNER_TEMP+'/devguard.json','utf8')
+          if (!data.trim()) return
+          const rows = JSON.parse(data)
+          const summary = rows.slice(0,30).map(r => [r.severity,r.path+':'+r.line,r.message].join(' ')).join('\n').replaceAll('`','').replaceAll('@','＠')
+          await github.rest.issues.createComment({...context.repo,issue_number:context.issue.number,
+            body:'### DevGuard · '+rows.length+' findings\n\n```text\n'+summary+'\n```'})

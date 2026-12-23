@@ -1,0 +1,7 @@
+company: {name: Example}
+project: {name: my-service, team: engineering}
+rules:
+  packages:
+    - {external: redis, internal: '@company/redis-client', languages: [javascript, typescript]}
+  security: {no_hardcoded_secrets: error}
+  logging: {forbidden: [console.log]}

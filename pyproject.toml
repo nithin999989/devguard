@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "devguard"
+version = "0.1.0"
+description = "Project-aware developer compliance checks and architecture retrieval"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["pydantic>=2,<3", "pyyaml>=6", "typer", "rich", "httpx", "tenacity"]
+
+[project.optional-dependencies]
+ai = ["fastmcp", "llama-index-core", "llama-index-vector-stores-chroma", "chromadb", "langgraph", "anthropic"]
+
+[dependency-groups]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "types-pyyaml"]
+
+[project.scripts]
+devguard = "packages.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages", "templates"]
+exclude = ["packages/vscode-extension"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["examples", ".uv-cache", ".test-work"]
+
+[tool.ruff.lint]
+extend-select = ["I", "D103", "D102", "ANN001", "ANN201"]
+
+[tool.mypy]
+python_version = "3.11"
+explicit_package_bases = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["mcp-server", "vscode-extension"]

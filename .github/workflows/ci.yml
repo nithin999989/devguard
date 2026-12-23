@@ -1,0 +1,29 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra ai --python 3.12
+      - run: uv run ruff check packages tests
+      - run: uv run mypy packages tests
+      - run: uv run pytest --cov=packages --cov-fail-under=85
+      - run: uv run devguard check packages
+      - run: uv run python tests/fixtures/mcp_smoke.py
+  compliance:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./integrations/github-actions
+        with:
+          path: packages
+

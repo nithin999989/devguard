@@ -1,0 +1,19 @@
+company: {name: Acme Corp}
+project: {name: payments-service, team: payments-team, contact: "#payments"}
+rules:
+  packages:
+    - external: redis
+      internal: '@acme/redis-client'
+      docs: https://internal.acme.com/redis
+      languages: [javascript, typescript]
+      version: "^2.1.0"
+      use_cases: [cache, caching, sessions]
+      example: "import { RedisClient } from '@acme/redis-client'"
+    - {external: axios, internal: '@acme/http-client', use_cases: [http]}
+    - {external: moment, internal: '@acme/date-utils', severity: warn}
+  security: {no_pii_in_logs: error, no_hardcoded_secrets: error}
+  logging: {enforce_structured: true, forbidden: [console.log]}
+knowledge_base:
+  sources: [{type: local, path: docs}]
+llm:
+  api_key: "${ANTHROPIC_API_KEY}"
