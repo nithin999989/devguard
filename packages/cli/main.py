@@ -8,7 +8,8 @@ from typing import Annotated, Literal
 import typer
 from rich.console import Console
 
-from packages.core.config import Config, DevGuardError, Format, discover, load
+from packages.cli import admin
+from packages.core.config import Config, DevGuardError, Format, configured, discover
 from packages.core.fixer import fix_file
 from packages.core.parser import LANGUAGES
 from packages.core.policy import Violation, project_checks
@@ -16,7 +17,20 @@ from packages.core.policy import check as evaluate
 from packages.core.reporter import render
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+app.add_typer(admin.app, name="admin")
 console = Console()
+
+
+def context_config(policy: Path, write: bool = False) -> Config:
+    """Restrict access to managed knowledge stores."""
+    cfg = configured(policy)
+    if (policy.parent.parent / "devguard-admin.yaml").exists():
+        _, org = admin.registry(policy.parent)
+        if not org.allowed(cfg.project.name, write):
+            raise DevGuardError("Team lacks permission to access this project index")
+    return cfg
+
+
 SKIP = {"node_modules", "dist", "build", "__pycache__", "venv", "vendor", "target"}
 
 
@@ -51,11 +65,11 @@ def scan(
     blocked = False
     if path.is_dir() and (config or (path / "devguard.yaml").exists()):
         root = discover(path, config)
-        policies[root] = load(root, Config)
+        policies[root] = configured(root)
     for file in sources(path):
         key = discover(file, config)
         if key not in policies:
-            policies[key] = load(key, Config)
+            policies[key] = configured(key)
         cfg = policies[key]
         if any(file.resolve().is_relative_to(key.parent / p) for p in cfg.exclude):
             continue
@@ -64,7 +78,7 @@ def scan(
         if ai:
             from packages.core.agent import analyze
 
-            current = analyze(code, language, cfg, key.parent, str(file))
+            current = analyze(code, language, context_config(key), key.parent, str(file))
         else:
             current = evaluate(code, language, cfg.rules, str(file))
         if fixing:
@@ -100,6 +114,7 @@ def check(
     config: Path | None = None,
     format: Format | None = None,
     ai: bool = False,
+    notify: bool = False,
     coverage: float | None = typer.Option(None, min=0, max=100),
     bugfix: bool = False,
     changed: list[str] | None = None,
@@ -113,8 +128,12 @@ def check(
         except DevGuardError:
             format = "console"
         else:
-            format = load(policy, Config).ci_cd.report_format
+            format = configured(policy).ci_cd.report_format
     render(rows, format, console)
+    if notify:
+        from packages.core.knowledge import notify as deliver
+
+        deliver(configured(discover(path, config)), rows)
     if fail_on:
         blocked = (
             any(v.severity == "error" or (fail_on == "warn" and v.severity == "warn") for v in rows)
@@ -143,8 +162,16 @@ def index(config: Path | None = None) -> None:
     from packages.core.rag import Index, local_docs
 
     policy = discover(Path.cwd(), config)
-    cfg = load(policy, Config)
-    count = Index(policy.parent, cfg).replace(local_docs(policy.parent, cfg))
+    cfg = context_config(policy, write=True)
+    if (policy.parent / ".devguard" / "revisions.json").exists():
+        raise DevGuardError("Use admin reindex for uploaded documents")
+    from packages.core.knowledge import record, remote_docs
+
+    local = cfg.model_copy(deep=True)
+    local.knowledge_base.sources = [s for s in cfg.knowledge_base.sources if s.type == "local"]
+    docs = local_docs(policy.parent, local) | remote_docs(cfg)
+    count = Index(policy.parent, cfg).replace(docs)
+    record(policy.parent, docs)
     console.print(f"Indexed {count} sections for {cfg.project.name}")
 
 
@@ -154,18 +181,36 @@ def query(question: str, config: Path | None = None) -> None:
     from packages.core.rag import Index
 
     policy = discover(Path.cwd(), config)
-    result = Index(policy.parent, load(policy, Config)).query(question)
+    result = Index(policy.parent, context_config(policy)).query(question)
     console.print(result or "No matching excerpts. Run devguard index.", markup=False)
 
 
 @app.command("mcp-server")
-def serve(config: Path | None = None) -> None:
+def serve(
+    config: Path | None = None, http: bool = False, host: str = "127.0.0.1", port: int = 8000
+) -> None:
     """Start the editor server over standard input and output."""
     from importlib import import_module
 
     policy = discover(Path.cwd(), config)
-    server = import_module("packages.mcp-server.server").build(policy.parent, load(policy, Config))
-    server.run(transport="stdio", show_banner=False)
+    server = import_module("packages.mcp-server.server").build(
+        policy.parent, context_config(policy)
+    )
+    if http:
+        server.run(transport="http", host=host, port=port, show_banner=False)
+    else:
+        server.run(transport="stdio", show_banner=False)
+
+
+@app.command()
+def report(path: Annotated[Path, typer.Argument()] = Path("."), config: Path | None = None) -> None:
+    """Write an audit of PII, secrets and source ownership to stdout."""
+    import json
+
+    from packages.core.audit import audit
+
+    rows, _ = scan(path, config)
+    console.file.write(json.dumps(audit(rows, list(sources(path)), config), indent=2) + "\n")
 
 
 def main() -> None:

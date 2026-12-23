@@ -11,9 +11,22 @@ jobs:
       - run: uv sync --locked --extra ai --python 3.12
       - run: uv run ruff check packages tests
       - run: uv run mypy packages tests
+      - run: uv run mypy packages/mcp-server/server.py
       - run: uv run pytest --cov=packages --cov-fail-under=85
       - run: uv run devguard check packages
       - run: uv run python tests/fixtures/mcp_smoke.py
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/vscode-extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run compile
   compliance:
     runs-on: ubuntu-latest
     permissions:

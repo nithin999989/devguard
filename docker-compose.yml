@@ -1,0 +1,25 @@
+name: devguard
+services:
+  devguard:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+        WORKDIR /app
+        COPY pyproject.toml uv.lock ./
+        RUN uv sync --locked --extra ai --no-dev --no-install-project
+        COPY . .
+        RUN uv sync --locked --extra ai --no-dev --no-editable
+        ENV PATH="/app/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+    command: ["sh", "-ec", "devguard index && exec devguard mcp-server --http --host 0.0.0.0"]
+    ports:
+      - "127.0.0.1:${DEVGUARD_PORT:-8765}:8000"
+    volumes:
+      - data:/app/.devguard
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',8000), timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  data: {}

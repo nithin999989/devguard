@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Any, Literal, TypeVar
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
@@ -189,6 +189,82 @@ def resolve(value: SecretStr | str | None) -> str:
     if not expanded or "${" in expanded:
         raise DevGuardError("Set the required environment variable for this integration.")
     return expanded
+
+
+class Document(Model):
+    type: Literal["HLD", "LLD", "RUNBOOK"]
+    path: Path
+    version: str = "unversioned"
+
+
+class Managed(Project):
+    name: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+    repo: str
+    docs: list[Document] = []
+
+
+class Role(Company):
+    can: list[str]
+
+
+class Team(Model):
+    team: str
+    projects: list[str]
+    role: str
+
+
+class Access(Model):
+    roles: list[Role]
+    teams: list[Team]
+
+
+class Admin(Model):
+    company: Company
+    projects: list[Managed]
+    global_rules: Rules = Rules()
+    project_rules: dict[str, Rules] = {}
+    access_control: Access
+
+    def allowed(self, project: str, write: bool = False) -> bool:
+        """Use the trusted launcher's team mapping and assigned projects."""
+        team = os.environ.get("DEVGUARD_TEAM", "developers")
+        required = (
+            {"upload_docs", "upload_docs_own_project"}
+            if write
+            else {"view_all", "view_own_project", "read_context"}
+        )
+        for grant in self.access_control.teams:
+            if grant.team == team and ("*" in grant.projects or project in grant.projects):
+                return any(
+                    r.name == grant.role and required.intersection(r.can)
+                    for r in self.access_control.roles
+                )
+        return False
+
+
+def configured(path: Path) -> Config:
+    """Merge organization, service and project policies in specificity order."""
+    cfg = load(path, Config)
+    admin_path = path.parent.parent / "devguard-admin.yaml"
+    if not admin_path.exists():
+        return cfg
+    admin = load(admin_path, Admin)
+    if (
+        admin.company != cfg.company
+        or cfg.project.name != path.parent.name
+        or not any(p.name == cfg.project.name for p in admin.projects)
+    ):
+        raise DevGuardError("Project does not match the organization registry")
+    layers = [admin.global_rules, cfg.rules, admin.project_rules.get(cfg.project.name, Rules())]
+    merged: dict[str, Any] = {}
+    packages = {}
+    for layer in layers:
+        for pkg in layer.packages:
+            packages[pkg.external] = pkg
+        for name, value in layer.model_dump(exclude_unset=True, exclude={"packages"}).items():
+            merged.setdefault(name, {}).update(value)
+    cfg.rules = Rules.model_validate({**merged, "packages": list(packages.values())})
+    return cfg
 
 
 def discover(path: Path, config: Path | None = None) -> Path:

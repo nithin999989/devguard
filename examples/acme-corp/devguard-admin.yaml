@@ -1,0 +1,28 @@
+company: {name: Acme Corp}
+projects:
+  - name: payments-service
+    repo: github.com/acme/payments-service
+    team: payments-team
+    docs:
+      - {type: HLD, path: docs/HLD.md, version: v2.1}
+      - {type: LLD, path: docs/LLD.md, version: v1.8}
+  - name: user-service
+    repo: github.com/acme/user-service
+    team: platform-team
+    docs: []
+global_rules:
+  packages:
+    - {external: redis, internal: '@acme/redis-client', languages: [javascript, typescript]}
+project_rules:
+  payments-service:
+    packages:
+      - {external: stripe, internal: '@acme/payment-gateway', languages: [javascript, typescript]}
+access_control:
+  roles:
+    - {name: super_admin, can: [upload_docs, manage_projects, manage_teams, view_all]}
+    - {name: project_admin, can: [upload_docs_own_project, view_own_project]}
+    - {name: developer, can: [read_context, run_checks]}
+  teams:
+    - {team: payments-team, projects: [payments-service], role: project_admin}
+    - {team: platform-team, projects: ['*'], role: super_admin}
+    - {team: developers, projects: ['*'], role: developer}
