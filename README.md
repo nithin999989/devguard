@@ -6,6 +6,10 @@ DevGuard checks source code against a project’s dependency and engineering pol
 
 For example, the Acme payments team routes Redis through a wrapper that handles authentication and TLS. DevGuard flags `import { RedisClient } from 'redis'`, suggests `@acme/redis-client` and links to the team's documentation. Acme is fictional.
 
+**[How DevGuard helps teams review code at scale](docs/code-review-at-scale.md)**
+
+Follow a payments service change from an AI editor to a CI quality gate, with a reproducible example and a proposed Harness integration.
+
 ## Try it in a checkout
 
 Use [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer. The example uses Python 3.12.
